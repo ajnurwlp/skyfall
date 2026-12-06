@@ -4,117 +4,144 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SKYFALL</title>
-
+<title>SKYFALL 0.3</title>
 <style>
 * { box-sizing: border-box; }
-
 body {
   margin: 0;
-  background: #101b35;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 100vh;
-  font-family: Arial;
+  background: #172b46;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
 }
-
+h1 { margin: 12px 0 5px; letter-spacing: 5px; }
+#info { margin: 8px; font-size: 16px; }
 canvas {
-  width: 100%;
-  max-width: 900px;
-  image-rendering: pixelated;
+  display: block;
+  width: min(96vw, 900px);
+  height: auto;
+  margin: 10px auto;
+  border: 4px solid #263b58;
+  border-radius: 10px;
+  background: #8bd8ff;
 }
+#help { margin: 10px; color: #d9eaff; }
 </style>
 </head>
-
 <body>
 
+<h1>SKYFALL</h1>
+<div id="info">🪵 Drvo: <span id="wood">0</span> | 🪓 Pritisni E blizu drveta</div>
 <canvas id="game" width="900" height="500"></canvas>
+<div id="help">A / D ili strelice = kretanje | SPACE = skok | E = sječa drveta</div>
 
 <script>
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
 const keys = {};
+let wood = 0;
+let message = "";
+let messageTimer = 0;
 
 const player = {
-  x: 100,
-  y: 250,
-  w: 28,
-  h: 38,
-  vx: 0,
-  vy: 0,
-  speed: 4,
+  x: 90, y: 300, w: 28, h: 42,
+  vx: 0, vy: 0, speed: 4,
   grounded: false
 };
 
-const islands = [
-  {x: 0, y: 390, w: 330, h: 110},
-  {x: 430, y: 350, w: 220, h: 150},
-  {x: 730, y: 300, w: 250, h: 200}
+const platforms = [
+  {x: 0, y: 440, w: 330, h: 60},
+  {x: 370, y: 350, w: 250, h: 35},
+  {x: 680, y: 270, w: 220, h: 35}
 ];
 
-document.addEventListener("keydown", e => {
-  keys[e.key.toLowerCase()] = true;
+const trees = [
+  {x: 180, y: 440, cut: false},
+  {x: 460, y: 350, cut: false},
+  {x: 770, y: 270, cut: false}
+];
 
-  if (
-    [" ", "arrowup", "arrowleft", "arrowright"].includes(e.key.toLowerCase())
-  ) e.preventDefault();
+const clouds = [
+  {x: 100, y: 80, s: 1},
+  {x: 400, y: 120, s: 1.3},
+  {x: 700, y: 65, s: 0.9}
+];
 
-  if (
-    [" ", "arrowup", "w"].includes(e.key.toLowerCase()) &&
-    player.grounded
-  ) {
-    player.vy = -11;
-    player.grounded = false;
-  }
-});
+function drawCloud(x, y, s) {
+  ctx.fillStyle = "rgba(255,255,255,0.9)";
+  ctx.beginPath();
+  ctx.arc(x, y, 20*s, 0, Math.PI*2);
+  ctx.arc(x+25*s, y-10*s, 25*s, 0, Math.PI*2);
+  ctx.arc(x+52*s, y, 20*s, 0, Math.PI*2);
+  ctx.fill();
+}
 
-document.addEventListener("keyup", e => {
-  keys[e.key.toLowerCase()] = false;
-});
+function drawTree(tree) {
+  if (tree.cut) return;
 
-function drawIsland(p) {
-  ctx.fillStyle = "#70472f";
+  ctx.fillStyle = "#79502d";
+  ctx.fillRect(tree.x-6, tree.y-42, 12, 42);
+
+  ctx.fillStyle = "#176b36";
+  ctx.beginPath();
+  ctx.arc(tree.x, tree.y-57, 23, 0, Math.PI*2);
+  ctx.arc(tree.x-16, tree.y-43, 17, 0, Math.PI*2);
+  ctx.arc(tree.x+16, tree.y-43, 17, 0, Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle = "#36a852";
+  ctx.beginPath();
+  ctx.arc(tree.x-7, tree.y-65, 8, 0, Math.PI*2);
+  ctx.fill();
+}
+
+function drawPlayer() {
+  ctx.fillStyle = "#263b9b";
+  ctx.fillRect(player.x, player.y+12, player.w, 30);
+
+  ctx.fillStyle = "#f0bd91";
+  ctx.fillRect(player.x+5, player.y+2, 19, 19);
+
+  ctx.fillStyle = "#d83232";
+  ctx.fillRect(player.x+3, player.y, 23, 7);
+
+  ctx.fillStyle = "#222";
+  ctx.fillRect(player.x+18, player.y+9, 3, 3);
+}
+
+function drawPlatform(p) {
+  ctx.fillStyle = "#76502e";
   ctx.fillRect(p.x, p.y, p.w, p.h);
 
-  ctx.fillStyle = "#42a64d";
-  ctx.fillRect(p.x, p.y, p.w, 12);
+  ctx.fillStyle = "#45a83c";
+  ctx.fillRect(p.x, p.y, p.w, 9);
 
-  ctx.fillStyle = "#956846";
-  for (let i = 20; i < p.w - 10; i += 45) {
-    ctx.fillRect(p.x + i, p.y + 40, 15, 8);
+  ctx.fillStyle = "#9a7048";
+  for (let x=p.x+15; x<p.x+p.w; x+=45) {
+    ctx.fillRect(x, p.y+20, 15, 5);
   }
 }
 
 function update() {
   player.vx = 0;
 
-  if (keys["d"] || keys["arrowright"]) {
-    player.vx = player.speed;
-  }
-
-  if (keys["a"] || keys["arrowleft"]) {
-    player.vx = -player.speed;
-  }
+  if (keys["a"] || keys["arrowleft"]) player.vx = -player.speed;
+  if (keys["d"] || keys["arrowright"]) player.vx = player.speed;
 
   player.x += player.vx;
+  player.x = Math.max(0, Math.min(872, player.x));
 
-  const oldBottom = player.y + player.h;
-
-  player.vy += 0.5;
+  player.vy += 0.55;
   player.y += player.vy;
-
   player.grounded = false;
 
-  for (const p of islands) {
-    const newBottom = player.y + player.h;
-
+  for (const p of platforms) {
     if (
       player.x + player.w > p.x &&
       player.x < p.x + p.w &&
-      oldBottom <= p.y &&
-      newBottom >= p.y &&
+      player.y + player.h >= p.y &&
+      player.y + player.h <= p.y + p.h + 12 &&
       player.vy >= 0
     ) {
       player.y = p.y - player.h;
@@ -123,64 +150,101 @@ function update() {
     }
   }
 
-  player.x = Math.max(0, Math.min(872, player.x));
-
   if (player.y > 550) {
-    player.x = 100;
-    player.y = 250;
+    player.x = 90;
+    player.y = 300;
     player.vy = 0;
+  }
+
+  if (messageTimer > 0) messageTimer--;
+}
+
+function chopTree() {
+  let nearest = null;
+  let distance = Infinity;
+
+  for (const tree of trees) {
+    if (tree.cut) continue;
+
+    const d = Math.hypot(
+      player.x + player.w/2 - tree.x,
+      player.y + player.h - tree.y
+    );
+
+    if (d < distance) {
+      distance = d;
+      nearest = tree;
+    }
+  }
+
+  if (nearest && distance < 75) {
+    nearest.cut = true;
+    wood += 3;
+    document.getElementById("wood").textContent = wood;
+    message = "+3 DRVA!";
+    messageTimer = 90;
+  } else {
+    message = "Priđi bliže drvetu!";
+    messageTimer = 70;
   }
 }
 
 function draw() {
-  ctx.fillStyle = "#8bd5ff";
-  ctx.fillRect(0, 0, 900, 500);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Oblaci
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(100, 90, 100, 20);
-  ctx.fillRect(125, 75, 50, 20);
-  ctx.fillRect(550, 130, 130, 20);
-  ctx.fillRect(590, 115, 60, 20);
+  const sky = ctx.createLinearGradient(0,0,0,500);
+  sky.addColorStop(0, "#63bafa");
+  sky.addColorStop(1, "#d4f4ff");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0,0,900,500);
 
-  // Udaljena ostrva
-  ctx.fillStyle = "#6489a5";
-  ctx.fillRect(300, 230, 100, 25);
-  ctx.fillRect(700, 190, 100, 25);
+  for (const c of clouds) drawCloud(c.x,c.y,c.s);
 
-  // Glavna ostrva
-  islands.forEach(drawIsland);
+  for (const p of platforms) drawPlatform(p);
+  for (const t of trees) drawTree(t);
 
-  // Igrač
-  ctx.fillStyle = "#303044";
-  ctx.fillRect(player.x, player.y, player.w, player.h);
+  drawPlayer();
 
-  // Kapa
-  ctx.fillStyle = "#d94343";
-  ctx.fillRect(player.x - 3, player.y, 34, 8);
+  if (messageTimer > 0) {
+    ctx.fillStyle = "#173b25";
+    ctx.font = "bold 23px Arial";
+    ctx.fillText(message, player.x-15, player.y-15);
+  }
 
-  // Lice
-  ctx.fillStyle = "#ffd39b";
-  ctx.fillRect(player.x + 15, player.y + 9, 10, 10);
-
-  // Naslov
-  ctx.fillStyle = "#17365b";
-  ctx.font = "bold 24px Arial";
-  ctx.fillText("SKYFALL", 20, 35);
-
-  ctx.font = "14px Arial";
-  ctx.fillText("A / D - KRETANJE | SPACE - SKOK", 20, 60);
+  ctx.fillStyle = "#173b25";
+  ctx.font = "bold 15px Arial";
+  ctx.fillText("SKYFALL 0.3", 15, 25);
 }
 
-function gameLoop() {
+function loop() {
   update();
   draw();
-  requestAnimationFrame(gameLoop);
+  requestAnimationFrame(loop);
 }
 
-gameLoop();
-</script>
+document.addEventListener("keydown", e => {
+  const key = e.key.toLowerCase();
+  keys[key] = true;
 
+  if (["arrowleft","arrowright","arrowup"," "].includes(key)) {
+    e.preventDefault();
+  }
+
+  if (!e.repeat && (key === " " || key === "w" || key === "arrowup")) {
+    if (player.grounded) {
+      player.vy = -11;
+      player.grounded = false;
+    }
+  }
+
+  if (!e.repeat && key === "e") chopTree();
+});
+
+document.addEventListener("keyup", e => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+loop();
+</script>
 </body>
 </html>
-
